@@ -10,6 +10,12 @@ from dotenv import load_dotenv
 WHISPER_MODEL = "CWTchen/Belle-whisper-large-v3-zh-punct-ct2-float32"
 LOCAL_EMBEDDING_MODEL = "BAAI/bge-small-zh-v1.5"
 
+BASE_DIR = Path(__file__).resolve().parents[3]
+ENV_FILE = BASE_DIR / ".env"
+
+# Load .env before any os.getenv() below, otherwise .env values are ignored.
+load_dotenv(ENV_FILE)
+
 # Provider constants
 PROVIDER_OPENAI = "openai"
 PROVIDER_GROQ = "groq"
@@ -30,7 +36,6 @@ GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 GEMINI_BASE_URL = os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
 
-BASE_DIR = Path(__file__).resolve().parents[3]
 COOKIE_FILE = BASE_DIR / "cookies.firefox-private.txt"
 FFMPEG_BIN = BASE_DIR / "ffmpeg-2026-03-26-git-fd9f1e9c52-essentials_build" / "bin"
 DATA_DIR = BASE_DIR / "data"
@@ -39,10 +44,7 @@ AUDIO_DIR = DATA_DIR / "audio"
 TRANSCRIPTS_DIR = DATA_DIR / "transcripts"
 PROCESSED_DIR = DATA_DIR / "processed"
 KNOWLEDGE_DIR = DATA_DIR / "knowledge"
-ENV_FILE = BASE_DIR / ".env"
 CHROMA_DB_DIR = DATA_DIR / "chroma_db"
-
-load_dotenv(ENV_FILE)
 
 
 def check_config() -> None:

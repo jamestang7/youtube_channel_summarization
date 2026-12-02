@@ -28,7 +28,8 @@ dependencies = [
     "duckdb>=1.5.1",
     "yt-dlp-ejs==0.8.0",
     "fastapi>=0.111.0",
-    "uvicorn[standard]>=0.29.0"
+    "uvicorn[standard]>=0.29.0",
+    "python-dotenv>=1.0.0",
 ]
 
 [project.optional-dependencies]
@@ -41,7 +42,7 @@ dev = [
 youtube-rag = "youtube_rag.main:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/youtube_rag", "src/ytb_channel_bot"]
+packages = ["src/youtube_rag"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

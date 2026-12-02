@@ -1,5 +1,5 @@
-from youtube_rag.chunking import build_chunks_from_segments
-from youtube_rag.models import AnswerResult, RetrievedSource, build_context_block
+from youtube_rag.rag.chunking import build_chunks_from_segments
+from youtube_rag.core.models import AnswerResult, RetrievedSource, build_context_block
 
 
 def test_build_chunks_from_segments_keeps_order_and_timing() -> None:

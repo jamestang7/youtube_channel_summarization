@@ -35,7 +35,7 @@ uv run youtube-rag update                 # sync channel + process all pending
 uv run youtube-rag add --video-url URL    # one video
 uv run youtube-rag ask --query "..."      # RAG question
 uv run youtube-rag knowledge              # rebuild knowledge index
-uv run pytest -q                          # tests (currently broken, see below)
+uv run pytest -q                          # fast unit tests, no GPU/network
 uv run ruff check src
 ```
 
@@ -47,15 +47,11 @@ uv run ruff check src
 - `scripts/` - Obsidian vault helpers (people notes, indexes). Expect `data/knowledge/videos/*.md` to exist.
 - `.cursor/agents/obsidian-knowledge-extractor.md` - prompt used to write `data/knowledge/videos/*.md` by hand/agent.
 
-## Known stale / broken things
+## Known stale things
 
-- `app.py` (Streamlit) imports old module paths (`src.youtube_rag.search_engine`) and streamlit is not a dependency. Dead.
-- `tests/` import the old flat layout (`youtube_rag.chunking`, `youtube_rag.vector_db`, ...). They need updating to
-  `youtube_rag.rag.*` / `youtube_rag.pipeline.*`.
-- `pyproject.toml` lists `src/ytb_channel_bot` as a package; it does not exist.
-- `requirements.txt` duplicates `pyproject.toml`; `uv.lock` is the source of truth.
-- `python-dotenv` is imported in `config.py` but not declared directly in `pyproject.toml`.
-- There are three frontends (Streamlit, Next.js `web/`, Quartz `site/`). Pick one before adding features to any.
+- `app.py` (Streamlit) imports old module paths and streamlit is not a dependency. Dead.
+- There are three frontends (Streamlit `app.py`, Next.js `web/`, Quartz `site/`). Pick one before adding features to any.
+- `site/` and `bgutil-ytdlp-pot-provider/` are separate git repos and are gitignored here.
 
 ## Conventions
 
