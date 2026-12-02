@@ -62,12 +62,16 @@ def load_doc(path: Path) -> dict[str, Any] | None:
     }
 
 
-def collect_pending_docs(video_id: str | None = None, limit: int | None = None) -> tuple[list[dict[str, Any]], int, int]:
+def collect_pending_docs(
+    video_id: str | None = None,
+    limit: int | None = None,
+    source_stage: str = "cleaned",
+) -> tuple[list[dict[str, Any]], int, int]:
     query = [
         "SELECT video_id, cleaned_path FROM videos",
         "WHERE pipeline_stage = ?",
     ]
-    params: list[object] = ["summarized"]
+    params: list[object] = [source_stage]
 
     if video_id:
         query.append("AND video_id = ?")
@@ -108,6 +112,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-chars-per-chunk", type=int, default=800)
     parser.add_argument("--overlap-segments", type=int, default=1)
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--source-stage", choices=("cleaned", "summarized"), default="cleaned")
     return parser.parse_args()
 
 
@@ -117,12 +122,17 @@ def run_pending(
     max_chars_per_chunk: int = 800,
     overlap_segments: int = 1,
     limit: int | None = None,
+    source_stage: str = "cleaned",
 ) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 
-    docs, skipped_files, failed_files = collect_pending_docs(video_id=video_id, limit=limit)
+    docs, skipped_files, failed_files = collect_pending_docs(
+        video_id=video_id,
+        limit=limit,
+        source_stage=source_stage,
+    )
     if not docs:
-        logging.info("No summarized videos pending indexing.")
+        logging.info("No %s videos pending indexing.", source_stage)
         return
 
     collection = get_chroma_collection(rebuild=rebuild)
@@ -188,6 +198,7 @@ def main() -> None:
         max_chars_per_chunk=args.max_chars_per_chunk,
         overlap_segments=args.overlap_segments,
         limit=args.limit,
+        source_stage=args.source_stage,
     )
 
 

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+
+import AuthButton from "@/components/AuthButton";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "政经鲁社长知识库",
-  description: "频道检索与观点追踪",
+  description: "频道检索、知识卡片与观点追踪",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -23,8 +25,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <div className="nav">
             <a href="/">首页</a>
             <a href="/search">观点搜索</a>
+            <a href="/knowledge">知识库</a>
+            <a href="/graph">图谱</a>
           </div>
-          <div className="muted">中文</div>
+          <div className="topbar-actions">
+            <div className="muted topbar-language">中文</div>
+            <AuthButton />
+          </div>
         </header>
         <main className="shell">{children}</main>
         <footer className="site-footer shell">

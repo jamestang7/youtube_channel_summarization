@@ -14,3 +14,5 @@ Update the channel sync to check both the /videos and /streams tabs of the chann
 - [ ] Ask user and confirm the config of model usage in transcribeing, preprocessing cleaning text, summarizing and answering questions, chunking embedding choice and change the code base accodingly 
 - [x] sync channel Trade-off
 - [x] elegant cli design
+- [ ] make it a formal website like https://www.laowang.show/
+- [ ] add ads like this site https://www.ahhhhfs.com/80066/

@@ -1,285 +1,197 @@
 # YouTube Channel Summarization
 
-A local YouTube transcript RAG system for Chinese-language channels.
+Simple local pipeline for turning YouTube videos into audio, transcripts, cleaned text, ChromaDB search data, and knowledge artifacts for an Obsidian-style vault. Summaries are optional and off by default.
 
-This project does three main jobs:
-- downloads videos from a YouTube channel
-- transcribes audio with `faster-whisper`
-- turns transcripts into a searchable knowledge base with ChromaDB
+## Pipeline
 
-It also includes a web interface built with Next.js and a small FastAPI backend for question answering.
-
-## What is in this repository?
-
-### Backend (`src/`)
-The Python backend handles the ingestion and RAG pipeline:
-- `src/youtube_rag/pipeline/ingest.py` — discover channel videos and download audio
-- `src/youtube_rag/pipeline/transcribe.py` — generate transcripts
-- `src/youtube_rag/pipeline/preprocess.py` — clean transcript text
-- `src/youtube_rag/pipeline/summarize.py` — create summaries
-- `src/youtube_rag/rag/indexer.py` — write embeddings into ChromaDB
-- `src/youtube_rag/rag/search_engine.py` — retrieve chunks and answer questions
-- `src/youtube_rag/main.py` — CLI entry point
-
-### Web app (`web/`)
-The frontend is a Next.js app with:
-- homepage with trending questions and recent videos
-- search page for asking questions against the local RAG backend
-- outline pages for processed videos
-- API routes that proxy requests to the Python backend
-
-### API (`api.py`)
-A minimal FastAPI server that exposes:
-- `GET /health`
-- `POST /api/ask`
-
-## How the pipeline works
-
-The normal workflow is:
-
-1. sync a YouTube channel
-2. download missing audio
-3. transcribe pending videos
-4. clean transcripts
-5. summarize cleaned transcripts
-6. index them into ChromaDB
-7. ask questions with source citations and timestamps
-
-## Requirements
-
-- Windows 11 recommended
-- Python `3.12.x`
-- NVIDIA GPU recommended for transcription and embeddings
-- FFmpeg binaries available locally
-- a valid YouTube cookies file if required for downloads
-- local or remote LLM access depending on your configuration
-
-## Python dependencies
-
-This project is managed with `uv` and defined in `pyproject.toml`.
-
-Important packages include:
-- `yt-dlp`
-- `faster-whisper`
-- `chromadb`
-- `sentence-transformers`
-- `fastapi`
-- `uvicorn`
-- CUDA-enabled `torch`
-
-## Installation
-
-### 1. Create and activate an environment
-
-Using `uv`:
-
-```bash
-uv venv
-.venv\Scripts\activate
+```text
+YouTube channel/video
+  -> download MP3 audio
+  -> transcribe with faster-whisper
+  -> clean transcript with LLM
+  -> index cleaned transcript into ChromaDB
+  -> generate knowledge graph/site index
+  -> optionally update Obsidian helper notes from scripts/
 ```
 
-### 2. Install dependencies
+## Setup
 
-Development install:
+Use `uv` only.
 
-```bash
+```powershell
+uv venv
+.\.venv\Scripts\activate
 uv sync
 ```
 
-If you prefer `pip`:
+Required local files in the project root:
 
-```bash
-python -m pip install -e ".[dev]"
+```text
+cookies.firefox-private.txt
+ffmpeg-2026-03-26-git-fd9f1e9c52-essentials_build\bin\ffmpeg.exe
+ffmpeg-2026-03-26-git-fd9f1e9c52-essentials_build\bin\ffprobe.exe
 ```
 
-## Configuration
+Create `.env`:
 
-Create a root-level `.env` file and configure the models and providers you want to use.
-
-Current config values are loaded from `src/youtube_rag/core/config.py`.
-
-Examples of important settings:
-- `OPENAI_MODEL`
-- `OPENAI_BASE_URL`
-- `GROQ_MODEL`
-- `GROQ_BASE_URL`
-- `OLLAMA_MODEL`
-- `OLLAMA_BASE_URL`
-- `LLM_CLEANER`
-- `LLM_PROVIDER`
-
-The backend also expects these local paths to exist:
-- `cookies.firefox-private.txt`
-- `ffmpeg-.../bin/ffmpeg.exe`
-- `ffmpeg-.../bin/ffprobe.exe`
-
-## Data directories
-
-Generated data is stored under `data/`:
-- `data/audio/` — downloaded audio files
-- `data/transcripts/` — raw transcripts
-- `data/processed/` — cleaned transcript JSON files
-- `data/chroma_db/` — vector database
-- `data/project.db` — SQLite / DuckDB-style project metadata database used by the app
-
-## CLI usage
-
-The main CLI entry point is:
-
-```bash
-uv run python -m youtube_rag.main
+```env
+HF_TOKEN=your_huggingface_token
+LLM_CLEANER=gemini
+LLM_PROVIDER=openai
+OPENAI_API_KEY=your_openai_key
+GEMINI_API_KEY=your_gemini_key
 ```
 
-### Sync and process a full channel
+If you opt into summaries with `--summarize`, start Ollama and pull the model configured in `src/youtube_rag/core/config.py`:
 
-```bash
-uv run python -m youtube_rag.main update --channel-url "https://www.youtube.com/@your-channel"
+```powershell
+ollama pull llama3.1:8b
 ```
 
-This is the recommended command for normal use.
+## Run everything
 
-### Watch a channel continuously
+### Default channel
 
-```bash
-uv run python -m youtube_rag.main update --channel-url "https://www.youtube.com/@your-channel" --watch
+```powershell
+uv run youtube-rag update
+uv run youtube-rag knowledge
 ```
 
-### Add a single video
+### Specific channel
 
-```bash
-uv run python -m youtube_rag.main add --video-url "https://www.youtube.com/watch?v=VIDEO_ID"
+```powershell
+uv run youtube-rag update --channel-url "https://www.youtube.com/@your-channel"
+uv run youtube-rag knowledge
 ```
 
-### Ask the knowledge base
+### One video
 
-```bash
-uv run python -m youtube_rag.main ask --query "What does this channel say about a given topic?"
+```powershell
+uv run youtube-rag add --video-url "https://www.youtube.com/watch?v=VIDEO_ID"
+uv run youtube-rag knowledge
 ```
 
-## Run the backend API
+`update` or `add` runs the main stages automatically. By default, summaries are skipped:
 
-Start the FastAPI server:
+```text
+downloaded -> transcribed -> cleaned -> indexed
+```
 
-```bash
+If you want outline summaries, add `--summarize`:
+
+```powershell
+uv run youtube-rag update --summarize
+uv run youtube-rag add --video-url "https://www.youtube.com/watch?v=VIDEO_ID" --summarize
+```
+
+The summary path is:
+
+```text
+downloaded -> transcribed -> cleaned -> summarized -> indexed
+```
+
+`knowledge` reads `data/processed/` and writes knowledge artifacts under `data/knowledge/`.
+
+## Obsidian helper scripts
+
+After video markdown notes exist in `data/knowledge/videos/`, run these helpers from `scripts/`:
+
+```powershell
+uv run python .\scripts\build_people_index.py
+uv run python .\scripts\generate_people_notes.py
+uv run python .\scripts\generate_indexes.py
+```
+
+What they do:
+
+- `build_people_index.py`: scans `data/knowledge/videos/*.md` and writes `data/knowledge/graph/people_index.json`
+- `generate_people_notes.py`: creates person notes in `data/knowledge/people/`
+- `generate_indexes.py`: creates vault index pages in `data/knowledge/indexes/`
+
+Check cleaned transcripts that still lack matching video markdown notes:
+
+```powershell
+uv run python .\scripts\list_unprocessed_knowledge.py
+```
+
+Important: the current `src/youtube_rag/pipeline/knowledge.py` generates graph/site-index JSON. The helper scripts maintain the Obsidian markdown vault and expect `data/knowledge/videos/*.md` to already exist.
+
+## Outputs
+
+```text
+data/audio/        downloaded MP3 audio
+data/transcripts/  raw Whisper transcript JSON
+data/processed/    cleaned transcripts, plus optional outline summaries
+data/chroma_db/    ChromaDB vector database
+data/knowledge/    knowledge artifacts, graph data, indexes, and notes
+data/project.db    SQLite pipeline state
+```
+
+## Ask questions
+
+```powershell
+uv run youtube-rag ask --query "What does this channel say about a political figure?"
+```
+
+## Run continuously
+
+```powershell
+uv run youtube-rag update --channel-url "https://www.youtube.com/@your-channel" --watch --interval 3600
+```
+
+## API and web app
+
+Backend:
+
+```powershell
 uv run uvicorn api:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Health check:
+Frontend:
 
-```bash
-curl http://127.0.0.1:8000/health
-```
-
-## Run the web app
-
-From the `web/` directory:
-
-```bash
-npm install
-npm run dev
-```
-
-The web app runs at:
-- `http://localhost:3000`
-
-By default, the frontend sends search requests to:
-- `http://127.0.0.1:8000/api/ask`
-
-You can override that in `web/.env.local` with:
-
-```bash
-BACKEND_ASK_URL=http://127.0.0.1:8000/api/ask
-```
-
-## Full local development flow
-
-Use two terminals.
-
-### Terminal 1 — Python backend
-
-```bash
-uv run uvicorn api:app --host 127.0.0.1 --port 8000 --reload
-```
-
-### Terminal 2 — Next.js frontend
-
-```bash
+```powershell
 cd web
 npm install
 npm run dev
 ```
 
-Then open:
-
-```text
-http://localhost:3000
-```
-
-## Frontend routes
-
-Main routes in `web/app/`:
-- `/` — homepage
-- `/search` — search and answer page
-- `/video/[videoId]/outline` — outline view for one processed video
-
-API routes in the web app:
-- `/api/ask`
-- `/api/events`
-- `/api/outline/[videoId]`
-
-## Notes about models
-
-The current backend configuration uses:
-- Whisper model: `CWTchen/Belle-whisper-large-v3-zh-punct-ct2-float32`
-- Embedding model: `BAAI/bge-small-zh-v1.5`
-
-The default answering provider is controlled by `LLM_PROVIDER`.
-
-## Development and testing
-
-Run tests:
-
-```bash
-python -m pytest
-```
+Open `http://localhost:3000`.
 
 ## Troubleshooting
 
-### Backend cannot start
-Check:
-- Python version is `3.12`
-- `.env` exists
-- FFmpeg binaries are present
-- the cookies file exists if your downloads need it
+### Download fails
 
-### Frontend cannot answer questions
-Check:
-- FastAPI is running on port `8000`
-- `BACKEND_ASK_URL` points to the correct backend
-- the channel has already been processed and indexed
+Check cookies, FFmpeg paths, and whether the YouTube URL opens in your browser.
 
-### No search results
-Check:
-- the pipeline has completed indexing
-- `data/chroma_db/` exists
-- processed transcript files exist in `data/processed/`
+### Transcription fails
 
-## Repository structure
+Check `HF_TOKEN`, CUDA PyTorch, and free VRAM. Your RTX 3060 Ti has 8GB VRAM, so avoid running another local model during Whisper transcription. If you add more local model stages later, free GPU memory with `del model`, `torch.cuda.empty_cache()`, and `gc.collect()`.
+
+### Cleaning or summaries fail
+
+Check `.env`, provider API keys, and model names in `src/youtube_rag/core/config.py`. If you used `--summarize`, also check Ollama status.
+
+### Knowledge output is empty
+
+Run:
+
+```powershell
+uv run youtube-rag update
+uv run youtube-rag knowledge
+```
+
+Then check `data/processed/*.cleaned.json` and `data/knowledge/site_index.json`. If you used `--summarize`, also check `data/processed/*.outline.json`.
+
+## Code map
 
 ```text
-.
-├── api.py
-├── README.md
-├── pyproject.toml
-├── src/
-│   └── youtube_rag/
-│       ├── core/
-│       ├── pipeline/
-│       ├── rag/
-│       └── main.py
-├── web/
-│   ├── app/
-│   ├── components/
-│   └── lib/
-└── data/
+src/youtube_rag/main.py                 CLI entry point
+src/youtube_rag/pipeline/ingest.py      channel sync and MP3 download
+src/youtube_rag/pipeline/transcribe.py  Whisper transcription
+src/youtube_rag/pipeline/preprocess.py  LLM transcript cleaning
+src/youtube_rag/pipeline/summarize.py   optional outline summaries
+src/youtube_rag/pipeline/knowledge.py   knowledge graph/site index
+src/youtube_rag/rag/indexer.py          ChromaDB indexing
+src/youtube_rag/rag/search_engine.py    RAG question answering
+scripts/                                Obsidian helper scripts
 ```
