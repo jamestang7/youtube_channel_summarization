@@ -139,23 +139,17 @@ uv run youtube-rag ask --query "What does this channel say about a political fig
 uv run youtube-rag update --channel-url "https://www.youtube.com/@your-channel" --watch --interval 3600
 ```
 
-## API and web app
+## Browse the vault (Quartz site)
 
-Backend:
-
-```powershell
-uv run uvicorn api:app --host 127.0.0.1 --port 8000 --reload
-```
-
-Frontend:
+`site/` is a separate Quartz repo. Copy the vault into it and preview:
 
 ```powershell
-cd web
-npm install
-npm run dev
+uv run python .\scripts\deploy_site.py
+cd site
+npx quartz build --serve
 ```
 
-Open `http://localhost:3000`.
+Open `http://localhost:8080`. Use `deploy_site.py --build` to build without serving.
 
 ## Troubleshooting
 

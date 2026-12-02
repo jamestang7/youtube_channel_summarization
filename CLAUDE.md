@@ -39,19 +39,19 @@ uv run pytest -q                          # fast unit tests, no GPU/network
 uv run ruff check src
 ```
 
-## Peripheral pieces (secondary, optional)
+## Viewing the knowledge (Quartz)
 
-- `api.py` - FastAPI wrapper around `ask_question` (`uv run uvicorn api:app --port 8000`).
-- `web/` - Next.js app; reads `../data/knowledge/` directly and proxies `/api/ask` to the FastAPI backend.
-- `site/` - Quartz static site; `scripts/deploy_site.py` copies `data/knowledge/` into `site/content/`.
+The only frontend is the Quartz static site in `site/` (a separate git repo, gitignored here).
+`scripts/deploy_site.py` copies `data/knowledge/` into `site/content/`; then `npx quartz build --serve` in `site/`.
+Q&A is CLI-only (`youtube-rag ask`). Don't add a web app or API server unless asked.
+
+Daily flow: `youtube-rag update` -> `youtube-rag knowledge` -> scripts/ helpers -> `scripts/deploy_site.py`.
+
+## Other pieces
+
 - `scripts/` - Obsidian vault helpers (people notes, indexes). Expect `data/knowledge/videos/*.md` to exist.
 - `.cursor/agents/obsidian-knowledge-extractor.md` - prompt used to write `data/knowledge/videos/*.md` by hand/agent.
-
-## Known stale things
-
-- `app.py` (Streamlit) imports old module paths and streamlit is not a dependency. Dead.
-- There are three frontends (Streamlit `app.py`, Next.js `web/`, Quartz `site/`). Pick one before adding features to any.
-- `site/` and `bgutil-ytdlp-pot-provider/` are separate git repos and are gitignored here.
+- `bgutil-ytdlp-pot-provider/` - third-party clone (own git repo, gitignored).
 
 ## Conventions
 

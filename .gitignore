@@ -92,21 +92,6 @@ ffmpeg-*/
 cookies.firefox-private.txt
 
 # -----------------------------
-# Next.js / frontend
-# -----------------------------
-web/node_modules/
-web/.next/
-web/out/
-web/.vercel/
-web/*.tsbuildinfo
-
-# Optional local frontend env files
-web/.env.local
-web/.env.development.local
-web/.env.test.local
-web/.env.production.local
-
-# -----------------------------
 # Misc package manager caches
 # -----------------------------
 node_modules/
@@ -117,7 +102,6 @@ node_modules/
 # Keep source tracked
 # -----------------------------
 !src/
-!web/
 !tests/
 # -----------------------------
 # Separate repos / regenerable caches
