@@ -66,6 +66,7 @@ chroma_db/
 vector_db/
 tmp/
 temp/
+.claude/
 
 # -----------------------------
 # Project data outputs
@@ -77,6 +78,10 @@ data/raw/
 data/cache/
 data/audio
 data/web_events.jsonl
+data/knowledge/
+data/indexes/
+data/videos/
+sample_video/
 
 # If you want to keep the folder structure in git, add empty .gitkeep files
 # and uncomment these lines:
@@ -114,3 +119,7 @@ data/knowledge/cache/
 /package-lock.json
 data/knowledge/graph/
 data/knowledge/site_index.json
+
+# Third-party code cloned for experiments
+vendor/
+data/asr_compare/
