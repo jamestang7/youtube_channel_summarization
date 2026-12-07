@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "yt-dlp>=2026.03.17",
-    "faster-whisper>=1.1.0",
+    "funasr>=1.2",
     "chromadb>=0.5.23",
     "langchain>=0.3.14",
     "langchain-text-splitters>=0.3.4",
@@ -26,7 +26,7 @@ dependencies = [
     "nvidia-cublas-cu12>=12.4.5.8",
     "nvidia-cudnn-cu12>=9.1.0.70",
     "duckdb>=1.5.1",
-    "yt-dlp-ejs==0.8.0",
+    "yt-dlp-ejs>=0.8.0",
     "python-dotenv>=1.0.0",
 ]
 
@@ -34,6 +34,20 @@ dependencies = [
 dev = [
     "pytest",
     "ruff",
+]
+# Only for notebooks/asr_compare.ipynb (SenseVoice / Paraformer / FireRedASR2 comparison)
+asr-compare = [
+    "faster-whisper>=1.1.0",
+    "rapidfuzz",
+    "pandas",
+    # FireRedASR2S runtime deps (code itself is cloned into vendor/FireRedASR2S)
+    "cn2an",
+    "kaldiio",
+    "kaldi-native-fbank",
+    "sentencepiece",
+    "soundfile",
+    "textgrid",
+    "peft",
 ]
 
 [project.scripts]

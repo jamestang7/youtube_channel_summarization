@@ -78,7 +78,7 @@ data/raw/
 data/cache/
 data/audio
 data/web_events.jsonl
-data/knowledge/
+data/knowledge/*
 data/indexes/
 data/videos/
 sample_video/
