@@ -3,13 +3,13 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 import time
 from pathlib import Path
 from typing import Any
 
 from ..core import config
 from ..core.database import advance_stage, get_connection, mark_error
-from ..core.models import TranscriptSegment
 from ..core.utils import iter_with_progress
 from ..rag.llm_client import active_model, llm_generate
 
@@ -87,14 +87,6 @@ def process_one_file(transcript_path: Path, output_dir: Path, provider: str, for
         logging.info("[SKIP] %s already cleaned", video_id)
         return True
 
-    original_segments = [
-        TranscriptSegment(
-            start=float(seg.get("start", 0.0)),
-            end=float(seg.get("end", 0.0)),
-            text=str(seg.get("text", "")),
-        )
-        for seg in payload["segments"]
-    ]
     original_full_text = str(payload["original_full_text"])
 
     try:
@@ -109,21 +101,128 @@ def process_one_file(transcript_path: Path, output_dir: Path, provider: str, for
         logging.exception("[FAIL] %s (%s)", video_id, exc)
         return False
 
+    _write_cleaned_json(payload, cleaned_full_text, cleaned_path)
+    return True
+
+
+def _write_cleaned_json(payload: dict[str, Any], cleaned_full_text: str, cleaned_path: Path) -> None:
     cleaned_payload = {
-        "video_id": video_id,
+        "video_id": str(payload["video_id"]),
         "title": payload["title"],
         "youtube_url": payload.get("youtube_url"),
         "cleaned_full_text": cleaned_full_text,
         "segments": [
-            {"start": seg.start, "end": seg.end, "text": seg.text}
-            for seg in original_segments
+            {
+                "start": float(seg.get("start", 0.0)),
+                "end": float(seg.get("end", 0.0)),
+                "text": str(seg.get("text", "")),
+            }
+            for seg in payload["segments"]
         ],
     }
 
     with cleaned_path.open("w", encoding="utf-8") as f:
         json.dump(cleaned_payload, f, ensure_ascii=False, indent=2)
 
-    logging.info("[OK] %s -> %s", video_id, cleaned_path.name)
+    logging.info("[OK] %s -> %s", payload["video_id"], cleaned_path.name)
+
+
+# --- Cleaning by the Claude Code `transcript-cleaner` subagent (LLM_CLEANER=agent) ---
+# The pipeline writes {id}.raw.NN.txt (title line + one sentence per line) into AGENT_CLEAN_DIR.
+# The subagent writes the matching {id}.clean.NN.txt. The next run joins the parts,
+# checks the length did not drift, writes {id}.cleaned.json and advances the stage.
+
+AGENT_TITLE_PREFIX = "标题："
+AGENT_MAX_LENGTH_DRIFT = 0.05
+_SENTENCE_RE = re.compile(r"[^。！？!?]*[。！？!?]+|[^。！？!?]+$")
+_MAX_LINE_CHARS = 500  # keep lines short so file readers never truncate them
+
+
+def split_into_sentence_parts(text: str, max_chars: int) -> list[list[str]]:
+    """Split text into parts of at most ~max_chars, each a list of sentence lines."""
+    lines: list[str] = []
+    for sentence in _SENTENCE_RE.findall(text):
+        sentence = sentence.strip()
+        for i in range(0, len(sentence), _MAX_LINE_CHARS):
+            lines.append(sentence[i : i + _MAX_LINE_CHARS])
+
+    parts: list[list[str]] = []
+    current: list[str] = []
+    size = 0
+    for line in lines:
+        if current and size + len(line) > max_chars:
+            parts.append(current)
+            current, size = [], 0
+        current.append(line)
+        size += len(line)
+    if current:
+        parts.append(current)
+    return parts
+
+
+def _read_part_body(path: Path) -> str:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if lines and lines[0].startswith(AGENT_TITLE_PREFIX):
+        lines = lines[1:]
+    return "".join(line.strip() for line in lines)
+
+
+def export_for_agent(video_id: str, title: str, full_text: str) -> int:
+    """Write the raw parts for the subagent once; return how many parts exist."""
+    existing = sorted(config.AGENT_CLEAN_DIR.glob(f"{video_id}.raw.*.txt"))
+    if existing:
+        return len(existing)
+
+    config.AGENT_CLEAN_DIR.mkdir(parents=True, exist_ok=True)
+    parts = split_into_sentence_parts(full_text, config.AGENT_PART_CHARS)
+    for i, lines in enumerate(parts, start=1):
+        path = config.AGENT_CLEAN_DIR / f"{video_id}.raw.{i:02d}.txt"
+        path.write_text(f"{AGENT_TITLE_PREFIX}{title}\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    return len(parts)
+
+
+def collect_agent_clean_text(video_id: str) -> str | None:
+    """Join the subagent's clean parts, or return None if any part is still missing.
+
+    Raises ValueError when a clean part's length drifts too far from its raw part.
+    """
+    raw_parts = sorted(config.AGENT_CLEAN_DIR.glob(f"{video_id}.raw.*.txt"))
+    if not raw_parts:
+        return None
+
+    cleaned: list[str] = []
+    for raw_path in raw_parts:
+        clean_path = raw_path.with_name(raw_path.name.replace(".raw.", ".clean."))
+        if not clean_path.exists():
+            return None
+        raw_text = _read_part_body(raw_path)
+        clean_text_part = _read_part_body(clean_path)
+        allowed = max(20, int(len(raw_text) * AGENT_MAX_LENGTH_DRIFT))
+        if abs(len(clean_text_part) - len(raw_text)) > allowed:
+            raise ValueError(
+                f"{clean_path.name} has {len(clean_text_part)} chars vs {len(raw_text)} in {raw_path.name}; "
+                "delete it and run the transcript-cleaner subagent again"
+            )
+        cleaned.append(clean_text_part)
+    return "".join(cleaned)
+
+
+def process_one_file_with_agent(transcript_path: Path, output_dir: Path, force: bool) -> bool | None:
+    """True when the cleaned JSON exists, None while waiting for the subagent."""
+    payload = load_transcript(transcript_path)
+    video_id = str(payload["video_id"])
+    cleaned_path = output_dir / f"{video_id}.cleaned.json"
+
+    if not force and cleaned_path.exists():
+        logging.info("[SKIP] %s already cleaned", video_id)
+        return True
+
+    export_for_agent(video_id, str(payload["title"]), str(payload["original_full_text"]))
+    cleaned_full_text = collect_agent_clean_text(video_id)
+    if cleaned_full_text is None:
+        return None
+
+    _write_cleaned_json(payload, cleaned_full_text, cleaned_path)
     return True
 
 
@@ -169,23 +268,40 @@ def run_pending(video_id: str | None = None, limit: int | None = None, force: bo
         return
 
     provider = config.LLM_CLEANER.lower()
-    logging.info("Cleaning provider=%s model=%s", provider, active_model(provider))
+    use_agent = provider == config.PROVIDER_AGENT
+    if use_agent:
+        logging.info("Cleaning by the Claude Code transcript-cleaner subagent via %s", config.AGENT_CLEAN_DIR)
+    else:
+        logging.info("Cleaning provider=%s model=%s", provider, active_model(provider))
 
     success_count = 0
     fail_count = 0
+    waiting: list[str] = []
 
     for current_video_id, transcript_path in iter_with_progress(items, desc="Preprocessing", unit="file"):
         cleaned_path = output_dir / f"{current_video_id}.cleaned.json"
         try:
-            ok = process_one_file(
-                transcript_path=transcript_path,
-                output_dir=output_dir,
-                provider=provider,
-                force=force,
-            )
+            if use_agent:
+                ok = process_one_file_with_agent(transcript_path, output_dir, force)
+            else:
+                ok = process_one_file(
+                    transcript_path=transcript_path,
+                    output_dir=output_dir,
+                    provider=provider,
+                    force=force,
+                )
+        except ValueError as exc:
+            if not use_agent:
+                raise
+            logging.warning("[REDO] %s: %s", current_video_id, exc)
+            ok = None
         except Exception:
             ok = False
             logging.exception("[FAIL] %s unexpected preprocess failure", current_video_id)
+
+        if ok is None:
+            waiting.append(current_video_id)
+            continue
 
         with get_connection() as db:
             if ok:
@@ -200,6 +316,13 @@ def run_pending(video_id: str | None = None, limit: int | None = None, force: bo
                 fail_count += 1
 
     logging.info("Done. Success=%s, Failed=%s, Total=%s", success_count, fail_count, len(items))
+    if waiting:
+        logging.info(
+            "%s video(s) waiting for the transcript-cleaner subagent: %s. "
+            "Run it in Claude Code, then re-run `youtube-rag process`.",
+            len(waiting),
+            ", ".join(waiting),
+        )
 
 
 def main() -> None:

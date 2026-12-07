@@ -21,42 +21,6 @@ def extract_frontmatter(text: str) -> dict | None:
         return None
 
 
-def build_video_index(videos_dir: Path) -> str:
-    entries = []
-    for md_path in sorted(videos_dir.glob("*.md")):
-        text = md_path.read_text(encoding="utf-8")
-        fm = extract_frontmatter(text)
-        if not fm:
-            continue
-        video_id = fm.get("video_id", md_path.stem)
-        title = fm.get("title", video_id)
-        url = fm.get("youtube_url", "")
-        people_count = len(fm.get("people", []) or [])
-        entries.append((video_id, title, url, people_count))
-
-    lines = [
-        "---",
-        "type: index",
-        'title: "视频索引"',
-        "---",
-        "",
-        "# 视频索引",
-        "",
-        f"共 **{len(entries)}** 个视频知识笔记。",
-        "",
-        "| 视频 | 涉及人物数 | YouTube |",
-        "|------|-----------|---------|",
-    ]
-    for vid, title, url, pc in entries:
-        short = title[:50] + "..." if len(title) > 50 else title
-        link = f"[[videos/{vid}|{short}]]"
-        yt = f"[链接]({url})" if url else ""
-        lines.append(f"| {link} | {pc} | {yt} |")
-
-    lines.append("")
-    return "\n".join(lines) + "\n"
-
-
 def build_people_index(index_path: Path) -> str:
     with open(index_path, encoding="utf-8") as f:
         data = json.load(f)
@@ -127,7 +91,7 @@ title: "更新日志"
 ## {today}
 
 ### 新增
-- 生成视频索引、人物索引、主题索引页面
+- 生成人物索引、主题索引页面
 - 为所有视频笔记填充 YouTube 链接
 - 生成 253 个人物笔记（出现在 2 个以上视频中）
 - 重建知识图谱数据（nodes.json, edges.json）
@@ -150,9 +114,6 @@ def main() -> int:
     indexes_dir = project_root / "data" / "knowledge" / "indexes"
     indexes_dir.mkdir(parents=True, exist_ok=True)
 
-    video_idx = build_video_index(videos_dir)
-    (indexes_dir / "视频索引.md").write_text(video_idx, encoding="utf-8")
-
     if people_index_path.exists():
         people_idx = build_people_index(people_index_path)
         (indexes_dir / "人物索引.md").write_text(people_idx, encoding="utf-8")
@@ -164,7 +125,7 @@ def main() -> int:
     changelog_path = project_root / "data" / "knowledge" / "changelog.md"
     changelog_path.write_text(changelog, encoding="utf-8")
 
-    print("Done. Created video index, people index, tag index, changelog.")
+    print("Done. Created people index, tag index, changelog.")
     return 0
 
 

@@ -103,7 +103,7 @@ def build_user_prompt(query: str, context_block: str) -> str:
     )
 
 
-def ask_question(query: str, top_k: int = 5) -> dict[str, object]:
+def _open_collection() -> Any:
     from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
     import chromadb
 
@@ -112,11 +112,39 @@ def ask_question(query: str, top_k: int = 5) -> dict[str, object]:
 
     client = chromadb.PersistentClient(path=str(chroma_path))
     embedding_fn = SentenceTransformerEmbeddingFunction(model_name=config.LOCAL_EMBEDDING_MODEL)
-    collection = client.get_or_create_collection(
+    return client.get_or_create_collection(
         name=DEFAULT_COLLECTION_NAME,
         embedding_function=embedding_fn,
         metadata={"hnsw:space": "cosine"},
     )
+
+
+def search_text(query: str, top_k: int = 8) -> str:
+    """Retrieval only (no LLM): top transcript chunks as plain text for an agent to read."""
+    import sqlite3
+
+    sources = retrieve_sources(_open_collection(), query=query, top_k=top_k, min_score=None)
+    conn = sqlite3.connect(config.DB_FILE)
+    try:
+        dates = dict(conn.execute("SELECT video_id, upload_date FROM videos").fetchall())
+    finally:
+        conn.close()
+
+    blocks = []
+    for i, src in enumerate(sources, 1):
+        d = str(dates.get(src.video_id) or "")
+        date = f"{d[:4]}-{d[4:6]}-{d[6:]}" if len(d) == 8 else "unknown"
+        score = f"{src.score:.2f}" if src.score is not None else "?"
+        blocks.append(
+            f"[{i}] {date} | {src.title}\n"
+            f"{src.timestamp_url} | video_id={src.video_id} | score={score}\n"
+            f"{src.chunk_text}"
+        )
+    return "\n\n".join(blocks) or "No results."
+
+
+def ask_question(query: str, top_k: int = 5) -> dict[str, object]:
+    collection = _open_collection()
 
     sources = retrieve_sources(collection=collection, query=query, top_k=top_k, min_score=_G_MIN_SCORE)
     if not sources:
